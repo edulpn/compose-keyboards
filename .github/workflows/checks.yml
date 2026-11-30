@@ -63,6 +63,7 @@ jobs:
       - run: python3 .github/ci/test_plan.py
       - run: python3 .github/ci/test_passed.py
       - run: python3 .github/ci/test_routed.py
+      - run: python3 .github/ci/test_traced.py
       - run: python3 .github/ci/test_sameboard.py
       - run: python3 .github/ci/test_imports.py
       - run: python3 .github/ci/test_cli.py
