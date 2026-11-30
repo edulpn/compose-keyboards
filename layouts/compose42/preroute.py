@@ -13,6 +13,11 @@ Optional: delete this file, or set COMPOSE_PREROUTE=0, and the autorouter routes
          bottom row and the thumb row. The thumb row's outer end joins the bottom row too: fed from both ends.
   D1..   on the hotswap RGB board, every key's D net: its socket pad on each face to its diode, laid as on Compose58
          (the way the router lays them on a board it finishes), which leaves it the columns, the rows and the LED data.
+  RGB_IN on the solder RGB board, the LED data input: from slot 11 on the back copper down past the inner column
+         to the first LED's row, then across that row's keys above their switch pins to the first LED (its back
+         copy direct, its front one through a via). Routed, it ran across the top of the board beside the columns
+         leaving the connector there (0.84 to 0.88 V of crosstalk on COL1 in sim-half-rev2, limit 0.7); along this
+         lane the columns only cross it.
   D21    the Space key's D net, on the other boards too (on a solder board its switch pin to its diode): its diode
          stands at the edge of the key's cell, and with the thumb row beside it the router couldn't reach its anode.
 
@@ -28,10 +33,8 @@ import numpy as np
 from compose import params as PR
 from compose.pcb import rev2_half as H
 
-ROUTER = {"half_rev2_hotswap": "2.5.0", "half_rev2_solder": "2.5.0", "half_rev2_solder_rgb": ("2.5.0", 1),
+ROUTER = {"half_rev2_hotswap": "2.5.0", "half_rev2_solder": "2.5.0", "half_rev2_solder_rgb": "2.5.0",
           "half_rev2_hotswap_rgb": "2.5.0"}
-# the solder RGB board: seed 0 routes DRC-clean, but runs the LED data input 86 to 93 mm beside COL1 (0.84 to 0.88 V of
-# crosstalk in sim-half-rev2, limit 0.7)
 
 ROW_W = 0.25                 # signal width
 ROW_FY = 10.5                # the thumb-row track under each thumb key: footprint y (in front of its LED and its
@@ -50,6 +53,9 @@ D_SIDE_X, D_DOWN_X, D_OUT_X = 6.6, 4.1, 6.9   # ... a diode in the row gap: down
                              #   hole, then between the LED's pads and the capacitor's, or outside the capacitor
 LANE = 1.45                  # a connector pad's via: this far from the pad's centre, on the board side of the row
 UNDER = 1.3                  # ... or under the connector, on the cable side
+DATA = "RGB_IN"              # the LED data input: slot 11 to the chain's first LED
+DATA_W = 0.25
+LANE_FY = -7.5               # ... across its row's keys at this footprint y: above the switch pins, below the key's top
 
 
 def _fp(k, p):
@@ -74,6 +80,8 @@ def half_rev2(f, s):
         dnet_solder(f, space)
     if s.rgb:
         rail_links(f, s, slot, end)
+        if s.variant == "solder":
+            data_in(f, s, slot)
     thumb_row(f, s, slot)
 
 
@@ -231,3 +239,33 @@ def rail_links(f, s, slot, end):
     outer = rows[nrow][0]
     above = min(rows[nrow - 1], key=lambda ks: (abs(ks.k.x - outer.k.x), ks.k.x))
     f.route(RAIL, "F", end(outer, -1), end(above, 1), TRUNK_W)
+
+
+def data_in(f, s, slot):
+    """The LED data input, slot 11 to the chain's first LED, along a lane no matrix net runs along."""
+    from shapely.geometry import Point
+    L = H.fp2local
+    first = s.keys[s.led_order[0]]
+    lane = sorted((ks for ks in s.keys if ks.k.grid and ks.row == first.row), key=lambda ks: -ks.k.x)   # inner first
+    pts = []
+    for ks in lane:
+        pts.append(L(ks.k, 0.0, LANE_FY))                         # between keys the route steps round the plate posts
+        if ks is first:
+            break
+    f.route(DATA, "B", tuple(slot[11]), pts[0], DATA_W)
+    f.through(DATA, "B", pts, DATA_W)
+    pads = {fc: sh.centroid.coords[0] for sh, fc, n, _ in f.pads if n == DATA and Point(sh.centroid).distance(Point(first.k.x, first.k.y)) < 15
+            for fc in [fc if isinstance(fc, str) else "".join(sorted(fc))]}
+    back = next(p for fc, p in pads.items() if fc == "B")
+    front = next(p for fc, p in pads.items() if fc == "F")
+    f.route(DATA, "B", pts[-1], back, DATA_W)
+    # the front copy: a via right beside its pad, joined to the back copy's pad on the back
+    import math as _m
+    near = [(front[0] + r * _m.cos(a), front[1] + r * _m.sin(a)) for r in (1.2, 1.5, 1.8, 2.2) for a in
+            [i * _m.pi / 8 for i in range(16)]]
+    v = next((v for v in near if f.can_via(DATA, v) and f.can_track(DATA, "F", [v, front], DATA_W)), None)
+    if v is None:
+        raise RuntimeError("pre-route: no room for the via of RGB_IN beside the first LED's front pad")
+    f.via(DATA, v)
+    f.track(DATA, "F", [v, front], DATA_W)
+    f.route(DATA, "B", back, v, DATA_W)
