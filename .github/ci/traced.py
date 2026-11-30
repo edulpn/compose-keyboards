@@ -62,11 +62,23 @@ def _hook(event, args):
         if r and os.path.isfile(os.path.join(ROOT, r)):
             seen_files.add(r)
     elif event == "import" and args and isinstance(args[0], str) and args[0].split(".")[0] in PACKAGES:
-        seen_imports.add(args[0])                     # attempted, found or not: a new file by that name matters
+        seen_imports.add(args[0])                     # found (Python raises no audit event for a module it can't
+                                                      #   find: _Lookups records those)
     elif event in ("os.listdir", "os.scandir") and args and not _from_importlib():
         r = _rel(args[0] if args[0] is not None else ".")
         if r:
             seen_dirs.add(r.rstrip("/") + "/")
+
+
+class _Lookups:
+    """First on sys.meta_path: every module name the run asks for, found or not, then lets the real finders look.
+    A module that wasn't there is an input too: a file added by that name later (a layout's preroute.py, say)
+    changes what the run does."""
+    @staticmethod
+    def find_spec(fullname, path=None, target=None):
+        if fullname.split(".")[0] in PACKAGES:
+            seen_imports.add(fullname)
+        return None
 
 
 def _write(path):
@@ -86,6 +98,7 @@ def main():
     os.makedirs(os.path.dirname(out), exist_ok=True)
     atexit.register(_write, out)
     sys.addaudithook(_hook)
+    sys.meta_path.insert(0, _Lookups)
     sys.argv = ["compose"] + sys.argv[2:]
     sys.path.insert(0, os.getcwd())
     runpy.run_module("compose", run_name="__main__", alter_sys=True)
