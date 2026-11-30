@@ -34,6 +34,8 @@ Everything prints without supports, in print orientation:
 | middle cover | 1 | upside down, visible top on the bed | same |
 
 - **Look:** bevelled frames (6 mm tall, 4 mm inset) and the reveal line over the tub's top edge. Outer corners are rounded at 4.5 mm so the bevel stays clean all the way round.
+- **Frames and cover read as one surface**, as on rev 1. Along the bridge each frame's rail is flush with the cover's top. At the bridge's back and front, the cover's bevel carries on into the frame, and on the cover's corners the frame's inner bevel carries on into the cover, so the two bevels meet on a chamfer across the inside corner instead of ending on a square face. A check holds every seam between them to a 0.15 mm step.
+- Where a layout's outline has a tight inside corner (Compose42's, where the thumb fan meets the keys), the tub's ledge chamfer is made as a staircase of 0.17 mm steps, one per 0.3 mm of height: a slicer prints it as the same smooth 60° slope.
 - Every mesh is checked watertight with no non-manifold edges, and sliced layer by layer for overhangs.
 - **Printer:** the tub prints in one piece and is the largest part, so its footprint decides which printers can make a keyboard. Rev 2's checks do not test a bed size: compare the tub with your printer's bed before printing.
 
