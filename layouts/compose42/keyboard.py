@@ -7,7 +7,7 @@ NAME = "Compose42"                       # on the boards, in the firmware and in
 CREDIT = "layout: Corne by foostan"      # printed on the half boards (see NOTICE.md)
 
 # angles (degrees; COMPOSE_TENT and COMPOSE_TILT override them for one run)
-TENT_DEG = 12.0                          # gable tent: inner edges raised
+TENT_DEG = 6.0                           # gable tent: inner edges raised (Compose58's: 12 deg was too steep)
 TILT_DEG = 0.0                           # typing tilt: back raised (negative = front raised)
 
 # USB ids in the QMK keyboard definition

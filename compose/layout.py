@@ -46,6 +46,9 @@ class Layout:
     #                                 name in bare copper), "tagline" (silkscreen), "labels" (the lhs / rhs build labels)
     #                                 and, optionally, "board_id": an anchor (x, y), or several in order of preference.
     #                                 An anchor (x, y, 90) runs that piece up the board, along an edge
+    bridge_back: float = 0.0        # mm the bridge's back face (and the splay pivot) sits behind the inner column's
+    #                                 back edge: the half grows a shoulder up to it. For a thumb fan that would
+    #                                 otherwise cross the bridge's line before the bridge ends (G.validate_layout)
 
 
 def key_point(k, dx, dy):

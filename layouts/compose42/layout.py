@@ -41,4 +41,4 @@ def layout():
     # half-board art: the title in the top-left margin, the tagline up the outer edge (the board has no band wide
     # enough for it across), the build labels in the top-right margin, the board id in the top margin
     art = dict(title=(8.0, 11.0), tagline=(-11.0, -20.0, 90), labels=(96.0, 13.0), board_id=(57.0, 17.5))
-    return Layout("corne", keys, inner, stagger[inner], posts, feet, art)
+    return Layout("corne", keys, inner, stagger[inner], posts, feet, art, bridge_back=10.0)

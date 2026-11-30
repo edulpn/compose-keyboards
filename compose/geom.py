@@ -20,7 +20,7 @@ needs a clearance notch.
 import math
 import numpy as np
 import cadquery as cq
-from shapely.geometry import box as sbox
+from shapely.geometry import Polygon, box as sbox
 from shapely.geometry.polygon import orient
 from shapely.affinity import rotate as srot, translate as strans
 from shapely.ops import unary_union
@@ -46,13 +46,21 @@ def key_poly(k, size=None, grow=0.0):
 def anchor():
     """Inner-back corner of the half: the splay/tent pivot."""
     c = LAYOUT.inner_col
-    return (c * P + P / 2 + PR.PLATE_MARGIN, LAYOUT.inner_col_stagger * P + P / 2 + PR.PLATE_MARGIN)
+    return (c * P + P / 2 + PR.PLATE_MARGIN, LAYOUT.inner_col_stagger * P + P / 2 + PR.PLATE_MARGIN + LAYOUT.bridge_back)
 
 
 def outline():
     """Half outline: key cells + margin, rounded, inner-back corner square."""
     u = unary_union([key_poly(k) for k in LAYOUT.keys])
     o = u.buffer(PR.PLATE_MARGIN, join_style="mitre", mitre_limit=2.0)
+    if LAYOUT.bridge_back > 0:
+        # a shoulder from the next column's back edge up to the bridge's back face, at the inner edge
+        ax, ay = anchor()
+        c = LAYOUT.inner_col
+        x0 = (c - 1) * P - P / 2
+        y0 = max(k.y for k in LAYOUT.keys if k.grid and k.col == c - 1) + P / 2 + PR.PLATE_MARGIN
+        ylo = ay - LAYOUT.bridge_back - P
+        o = o.union(Polygon([(x0, ylo), (x0, y0), (ax - 0.5 * P, ay), (ax, ay), (ax, ylo)]))
     o = o.buffer(PR.OUTLINE_CONCAVE_R, join_style="round").buffer(-PR.OUTLINE_CONCAVE_R, join_style="round")
     o = o.buffer(-PR.OUTLINE_CONVEX_R, join_style="round").buffer(PR.OUTLINE_CONVEX_R, join_style="round")
     ax, ay = anchor()

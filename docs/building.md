@@ -181,6 +181,8 @@ docs/               the platform's pages and their pictures: the case, the contr
   - keycaps closer than 0.5 mm;
   - a bridge that's too long for the inner edge.
 
+  When a thumb fan crosses the bridge's line before the bridge ends (the Corne's inner thumb key does), the layout can set the bridge further back instead of moving its keys: `bridge_back` (mm) puts the bridge's back face that far behind the inner column's back edge, and the half grows a shoulder up to it. Compose42 sets 10 mm.
+
 - **What a keyboard is called lives in `layouts/<name>/keyboard.py`.** It holds plain constants: the keyboard's name, the credit for its key layout, its tent and tilt, and its USB ids. [Compose58's](../layouts/compose58/keyboard.py) shows what goes in it.
 
 - **Routing is automatic.** A new layout's boards are placed and autorouted with no routing code of its own. `layouts/<name>/preroute.py` is optional: nets worth laying out by hand (a power rail whose resistance should be a design value, a net the router struggles with), see [Routing](#routing).
