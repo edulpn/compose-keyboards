@@ -174,6 +174,7 @@ GK_PAD_L, GK_PAD_W = 10.0, 4.0   # pad: tape width along the edge (9.5-10) x sli
 LEDGE_W = 4.5                    # case ledge under the flange, inward from the outline
 LEDGE_T = 1.0                    # flat part of the ledge; under it a smooth 60-degree chamfer back to the wall
 LEDGE_CHAMFER_DEG = 60.0         # from horizontal, local frame (the tent tilts it by its angle: 48 deg at a 12 deg tent, still printable)
+LEDGE_STEP_H = 0.3               # where the ledge's chamfer has to be a staircase (compose/case/gasket.py): its step height
 LEDGE_TOP = FLANGE_Z0 - GK_C     # pad seat (local z)
 FRAME_LIP_Z = FLANGE_Z0 + FLANGE_T + GK_C   # frame underside over the flange (local z)
 SEAM_Z = FLANGE_Z0               # case wall top = frame bottom (local z)

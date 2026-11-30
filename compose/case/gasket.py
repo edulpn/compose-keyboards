@@ -190,9 +190,15 @@ def frame2_local():
     """Full ring around the key field, bevelled: skirt + trim lip down to the case wall on the
     outer edges; along the bridge an inner rail that ends at the interface plane (the cover continues it)."""
     outer = ring(O_OUTER)
-    bevel = loft(outer, TH, G.miter_offset(outer, PR.BEZEL_BEVEL), PR.FRAME_TOP_Z)     # the bevel, from the plate top
+    bevel = _frame_bevel_local()                                                      # the bevel, from the plate top
     env = bevel.fuse(prism(outer, PR.SEAM_Z - PR.TRIM_LIP_H - 1.0, TH))                # the frame's outside, nothing pokes out
-    body = bevel
+    # next to the bridge the frame takes the cover's profile (as rev 1's did): its rail is flush with the cover's top
+    # instead of bevelling down beside it, and at the bridge's back and front its top follows the cover's bevelled
+    # faces, so each cover bevel carries on into the frame and meets the frame's own bevel on the corner
+    reach = PR.BEZEL_BEVEL + 3.0
+    band = _lid_profile_P(G.Z0 + TH - 2.0, CT.cover_top + 2.0)
+    band = band.intersect(G.half_space_P(-1, PR.FLOAT_GAP)).cut(G.half_space_P(-1, -reach))
+    body = bevel.fuse(prism(outer, TH, PR.FRAME_TOP_Z).intersect(G.P2L(band)))
     # skirt and trim lip from the exact outer ring the bevel starts from (no simplification), so their outer
     # faces are the bevel's own: no zero-thickness slivers between them
     skirt = prism(outer, PR.SEAM_Z, TH).cut(prism(ring(O_WALL_IN), PR.SEAM_Z - 1, TH + 1))
@@ -269,13 +275,22 @@ def case2_world():
     # where the rebate runs into the bridge walls (the only thing above the seam), the wall would hang over it:
     # the cut carries on above as a 60-degree chamfer back out to the outline, so the wall slopes over the notch
     # (the sloped face runs on past the cutter's outer edge, so it ends on a clean crossing, not a knife edge)
-    r0 = O_OUTER.buffer(-rv_w, join_style="round").simplify(0.05, preserve_topology=True)
-    r1 = O_OUTER.buffer(1.0, join_style="round")
+    # Only along the bridge is there a wall for the chamfer to clear, and the outline is straight there
+    # (G.validate_layout), so the chamfer is made on that stretch alone: both rings clipped to it are two strips the
+    # loft pairs up edge for edge. Over the whole outline it couldn't, on every layout: a concave notch (the Corne's,
+    # where the thumb fan meets the keys) gives the two rings edges that don't correspond, and the loft fails.
     over = rv_w + 3.0
-    r2 = O_OUTER.buffer(-rv_w + over, join_style="round").simplify(0.05, preserve_topology=True)
+    yb_l, yf_l = G.bridge_stretch_local()
+    ax, m = G.ANCHOR[0], over + 3.0          # m: past the stretch's ends, for the bridge walls' slant (tent, tilt)
+    clip = sbox(ax - rv_w - over - 3.0, min(yb_l, yf_l) - m, ax + 20.0, max(yb_l, yf_l) + m)   # outward: where the outline rounds out past the inner edge (to the thumbs) too
+    r0 = O_OUTER.buffer(-rv_w, join_style="round").simplify(0.05, preserve_topology=True).intersection(clip)
+    r1 = O_OUTER.buffer(1.0, join_style="round").intersection(clip)
+    r2 = O_OUTER.buffer(-rv_w + over, join_style="round").simplify(0.05, preserve_topology=True).intersection(clip)
+    must(all(r.geom_type == "Polygon" and not r.is_empty for r in (r0, r1, r2)),
+         "the rebate's chamfer: the outline along the bridge doesn't clip to one strip")
     zc0 = PR.SEAM_Z + 1
     zc2 = zc0 + over * math.tan(math.radians(PR.LEDGE_CHAMFER_DEG))
-    wire = lambda poly, z: cq.Wire.makePolygon([cq.Vector(x, y, z) for x, y in poly.exterior.coords], close=True)
+    wire = lambda poly, z: cq.Wire.makePolygon([cq.Vector(x, y, z) for x, y in _orient(poly).exterior.coords], close=True)
     rebate = rebate.fuse(poly_prism(r1, zc0, zc2).cut(cq.Solid.makeLoft([wire(r0, zc0), wire(r2, zc2)], True)))
     cav = prism(ring(O_WALL_IN), DEEP, PR.SEAM_Z + 1)
     tubL, tubR = _both(tub)
@@ -300,9 +315,18 @@ def case2_world():
     dz = grow * math.tan(math.radians(PR.LEDGE_CHAMFER_DEG))
     inner = O_PLATE.buffer(-PR.LEDGE_W, join_style="round").simplify(0.05, preserve_topology=True)
     outer = inner.buffer(grow, join_style="round").simplify(0.05, preserve_topology=True)
-    under = cq.Solid.makeLoft([cq.Wire.makePolygon([cq.Vector(x, y, z_b) for x, y in inner.exterior.coords], close=True),
-                               cq.Wire.makePolygon([cq.Vector(x, y, z_b - dz) for x, y in outer.exterior.coords], close=True)],
-                              True)                                       # the space under the chamfer
+    try:
+        under = cq.Solid.makeLoft([cq.Wire.makePolygon([cq.Vector(x, y, z_b) for x, y in inner.exterior.coords], close=True),
+                                   cq.Wire.makePolygon([cq.Vector(x, y, z_b - dz) for x, y in outer.exterior.coords], close=True)],
+                                  True)                                   # the space under the chamfer
+    except Exception:
+        # a concave notch (the Corne's, where the thumb fan meets the keys) gives the two rings edges that don't
+        # correspond, and the loft fails: there the chamfer is a fine staircase of round offsets instead, one step per
+        # LEDGE_STEP_H of height, each LEDGE_STEP_H / tan(LEDGE_CHAMFER_DEG) wide (well inside a printed line, so
+        # the slicer sees a smooth chamfer). A tapered extrusion would be exact but its faces collapse in the notch.
+        n = math.ceil(dz / PR.LEDGE_STEP_H)
+        under = union([poly_prism(inner.buffer(grow * (k + 1) / n, join_style="round").simplify(0.02, preserve_topology=True),
+                                  z_b - dz * (k + 1) / n, z_b - dz * k / n + (0.01 if k else 0.0)) for k in range(n)])
     ledge = poly_prism(wall_b.difference(inner), z_b - dz, PR.LEDGE_TOP).cut(under)
     ledge = ledge.cut(middle_side_local(-PR.LEDGE_W - 1.0))
     # frame-screw bosses (local): from the floor to the seam, counterbored from below
@@ -357,18 +381,37 @@ def case2_world():
 
 
 # ================================================================ cover
+def _frame_bevel_local():
+    """The frame's bevel (local): a ruled loft from the outer ring, at the plate top, to a BEZEL_BEVEL inset copy."""
+    outer = ring(O_OUTER)
+    return loft(outer, TH, G.miter_offset(outer, PR.BEZEL_BEVEL), PR.FRAME_TOP_Z)
+
+
+def _lid_profile_P(z0, z1):
+    """The cover's profile (P frame) from z0 up to z1: a slab whose back and front faces are the cover's bevelled
+    ones (the frames' bevel angle, 56 deg), carried on below and above the cover where z0 / z1 reach past it. Not cut
+    at the sides."""
+    yb, yf = 0.0, -PR.BRIDGE_LEN
+    k = PR.BEZEL_BEVEL / PR.BEZEL_H                                        # the frames' bevel: 4 mm in over 6 mm up
+    w = 300.0
+    rect = lambda z: [(-w, yb - k * (z - CT.cover_under)), (w, yb - k * (z - CT.cover_under)),
+                      (w, yf + k * (z - CT.cover_under)), (-w, yf + k * (z - CT.cover_under))]
+    return loft(rect(z0), z0, rect(z1), z1)
+
+
 def cover2_P():
     """Flat slab between the frames' inner rails, flush with their tops, bevelled back and front like the frames.
     Window over the Pico (open to the back for the USB plug); drops straight onto the four controller
     standoffs, four M3 screws."""
     z0 = CT.cover_under
     gap = PR.FLOAT_GAP + PR.FIT_GAP
-    yb, yf = 0.0, -PR.BRIDGE_LEN
-    w = 200.0
-    bot = [(-w, yb), (w, yb), (w, yf), (-w, yf)]
-    bev = PR.BEZEL_BEVEL * (CT.cover_top - z0) / PR.BEZEL_H                # the frames' bevel angle (56 deg)
-    tp = [(-w, yb - bev), (w, yb - bev), (w, yf + bev), (-w, yf + bev)]
-    body = loft(bot, z0, tp, CT.cover_top)
+    body = _lid_profile_P(z0, CT.cover_top)
+    # at its four corners the cover takes the frames' bevel where that stands higher than its own: the frame's bevel
+    # along the inner edge, past the bridge's back and front, runs on into the cover's corner and meets the cover's
+    # bevel there (the inside corner's chamfer, as on rev 1), instead of ending on a square face beside it
+    side = big_box(-300, 300, -PR.BRIDGE_LEN, 0.0, z0, CT.cover_top)
+    fill = G._run(_frame_bevel_local(), G.OPS_LP).intersect(side)
+    body = body.fuse(fill).fuse(fill.mirror("YZ"))
     body = body.cut(G.half_space_P(-1, gap)).cut(G.half_space_P(1, gap))
     hw = PR.PICO_W / 2 - PR.WINDOW_EDGE_OVER_PCB
     body = body.cut(big_box(-hw, hw, CT.y_pc - PR.PICO_L / 2 - PR.WINDOW_FRONT_MARGIN, 20.0, z0 - 1, CT.cover_top + 1))

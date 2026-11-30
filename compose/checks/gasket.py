@@ -232,6 +232,59 @@ def overhangs(m, layer=0.2, bridge_max=12.0, lip_max=LINE_W, seats=()):
     return worst, n_br, n_thin, n_seat
 
 
+SEAM_STEP_MAX = 0.15     # mm: the step between the frame's and the cover's tops across a seam, past what their slopes give
+
+
+def seam_steps(frame, cover):
+    """Where the left frame meets the cover: along the cover's side (the frame's rail), and across the gaps at the
+    bridge's back and front ends, out to the frame's outer edge. At points either side of each seam, the height of
+    each part's top (P frame, rays straight down); the step is how far the two differ beyond what the steeper of their
+    slopes covers across the gap. So a bevel carried across is no step, nor is a crease where two bevels meet (a
+    bevel facing the cover's, in front of the bridge); a square face where a bevel should carry on is a step as tall
+    as the bevel's drop. Points where the frame lies below the cover's
+    underside are left out: there the cover's bevel ends on its own edge, above the frame. Returns
+    {seam: (worst step, its P (x, y))}."""
+    import trimesh
+    R = G.M_PW[:3, :3]
+    down = R @ np.array([0.0, 0.0, -1.0])
+    zt = CT.cover_top + 5.0
+
+    def top(m, x, y):
+        o = G.apply(G.M_PW, (x, y, zt))
+        locs, _, _ = m.ray.intersects_location([o], [down])
+        if not len(locs):
+            return None
+        return zt - min(float(np.dot(l - o, down)) for l in locs)
+
+    gap = PR.FLOAT_GAP + PR.FIT_GAP
+    e, d = 0.05, 0.3                                          # off each seam; the slope's baseline
+    out = {}
+
+    def step(name, a, b, toward):
+        """a, b: (x, y) just either side of the seam on the frame / cover; toward: unit (dx, dy) from a to b."""
+        ha, hb = top(frame, *a), top(cover, *b)
+        ha2 = top(frame, a[0] - toward[0] * d, a[1] - toward[1] * d)
+        hb2 = top(cover, b[0] + toward[0] * d, b[1] + toward[1] * d)
+        if None in (ha, hb, ha2, hb2) or ha < CT.cover_under - 0.05:
+            return
+        span = float(np.hypot(b[0] - a[0], b[1] - a[1]))
+        slope = max(abs(ha - ha2), abs(hb - hb2)) / d
+        miss = max(0.0, abs(ha - hb) - slope * span)
+        if miss > out.get(name, (-1.0, None))[0]:
+            out[name] = (miss, (a[0], a[1]))
+
+    xi = lambda y: G.interface_x(y, CT.cover_top, -1)
+    for y in np.arange(-0.5, -PR.BRIDGE_LEN + 0.5, -0.25):                   # the side seam, rail / cover
+        step("side", (xi(y) + PR.FLOAT_GAP - e, y), (xi(y) + gap + e, y), (1.0, 0.0))
+    for name, yc, yf, sg in (("back end", 0.0, PR.FIT_GAP, 1.0), ("front end", -PR.BRIDGE_LEN, -PR.BRIDGE_LEN - PR.FIT_GAP, -1.0)):
+        # across the end gap, frame / cover: from clear of the side seam (it leans with the tent, so its outer
+        # end at the cover's underside or top; rays there graze its faces) out past the frame's outer edge
+        x0 = max(G.interface_x(yc, CT.cover_top, -1), G.interface_x(yc, CT.cover_under, -1)) + gap + 0.2
+        for x in np.arange(x0, xi(yc) + PR.FLOAT_GAP + PR.WALL_T + 0.5, 0.1):
+            step(name, (x, yf + sg * e), (x, yc - sg * e), (0.0, -sg))
+    return out
+
+
 def mirror_pair(local):
     w = G.L2W(local)
     return w.fuse(w.mirror("YZ"))
@@ -310,7 +363,7 @@ def main():
     # ---- C: gasket stack along the plate normal at every pad centre
     import trimesh
     meshes = {}
-    for nm in ("case", "plate", "frame"):
+    for nm in ("case", "plate", "frame", "cover"):
         p = os.path.join(OUT, f"_c2_{nm}.stl")
         cq.exporters.export(cq.Workplane().add(parts[nm]), p, tolerance=0.02, angularTolerance=0.1)
         meshes[nm] = trimesh.load(p)
@@ -341,6 +394,12 @@ def main():
         f"{(1 - PR.GK_C / 3.0) * 100:.0f}-{(1 - PR.GK_C / 3.2) * 100:.0f} % (closed-cell EPDM/neoprene sponge: 25-50 %)")
     pad_area = PR.GK_PAD_L * PR.GK_PAD_W
     rec("C pad count / area per half", True, f"{len(centres)} pairs, {pad_area:.0f} mm2 each")
+
+    # ---- G: the frames and the cover read as one surface where they meet (as rev 1's did)
+    worst = seam_steps(meshes["frame"], meshes["cover"])
+    for where, (step, at) in worst.items():
+        rec(f"G frame / cover {where}: one surface across the seam (step <= {SEAM_STEP_MAX} mm)", step <= SEAM_STEP_MAX,
+            f"{step:.2f} mm" + ("" if at is None else f" at P ({at[0]:.1f}, {at[1]:.1f})"))
 
     # ---- D: assembly paths
     def sweep_local(local, d0, d1, step):
