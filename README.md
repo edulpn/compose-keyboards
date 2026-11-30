@@ -15,6 +15,7 @@ Compose is a platform: one case generator, one controller board standard and one
 Each layout has its own pages: status, sizes, parts and check results.
 
 - **[Compose58](layouts/compose58/README.md):** the Lily58 layout (58 keys), by kata0510.
+- **[Compose42](layouts/compose42/README.md):** the Corne layout (42 keys), by foostan.
 
 ## Docs
 
