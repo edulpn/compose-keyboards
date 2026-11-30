@@ -82,11 +82,14 @@ def thumb_row(f, s, slot):
     below = (via[0], inner.k.y - 13.0)                               # past the inner column's front key
     f.route(net, "B", via, below, ROW_W)
     at = below
-    for ks in thumbs:                                                # along the front of each thumb key
+    for i, ks in enumerate(thumbs):                                  # along the front of each thumb key
         k = ks.k
         cx, cy = _fp(k, ks.cathode)
         foot = L(k, cx, ROW_FY)                                      # in front of this key's diode
-        f.route(net, "B", at, foot, ROW_W)
+        if i == 0:                                                   # the inner one: down the diode's far side, as
+            f.through(net, "B", [at, L(k, cx + 1.4, -8.0), L(k, cx + 1.4, cy), ks.cathode], ROW_W)   # on Compose58:
+        else:                                                        #   the switch side stays free for the key's
+            f.route(net, "B", at, foot, ROW_W)                       #   own link to its diode's anode
         f.track(net, "B", [ks.cathode, foot], ROW_W)
         at = foot
 
