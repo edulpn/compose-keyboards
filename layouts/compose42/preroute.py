@@ -28,8 +28,10 @@ import numpy as np
 from compose import params as PR
 from compose.pcb import rev2_half as H
 
-ROUTER = {"half_rev2_hotswap": "2.5.0", "half_rev2_solder": "2.5.0", "half_rev2_solder_rgb": "2.5.0",
+ROUTER = {"half_rev2_hotswap": "2.5.0", "half_rev2_solder": "2.5.0", "half_rev2_solder_rgb": ("2.5.0", 1),
           "half_rev2_hotswap_rgb": "2.5.0"}
+# the solder RGB board: seed 0 routes DRC-clean, but runs the LED data input 86 to 93 mm beside COL1 (0.84 to 0.88 V of
+# crosstalk in sim-half-rev2, limit 0.7)
 
 ROW_W = 0.25                 # signal width
 ROW_FY = 10.5                # the thumb-row track under each thumb key: footprint y (in front of its LED and its
