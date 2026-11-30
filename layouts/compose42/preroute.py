@@ -10,7 +10,7 @@ Optional: delete this file, or set COMPOSE_PREROUTE=0, and the autorouter routes
          on the back). Under a key the trunk is on the front copper; it crosses each column gap on the back. The
          three key rows are tied at both ends: a 1 mm spine down the outer edge, and at the inner edge slot 10 into
          the top row, slot 19 into the middle one and a 0.8 mm spine on from it, past the inner column, into the
-         bottom row and the thumb row.
+         bottom row and the thumb row. The thumb row's outer end joins the bottom row too: fed from both ends.
   D1..   on the hotswap RGB board, every key's D net: its socket pad on each face to its diode, laid as on Compose58
          (the way the router lays them on a board it finishes), which leaves it the columns, the rows and the LED data.
 
@@ -122,15 +122,13 @@ def dnets(f, s):
 
 def rail_keys(f, s):
     """Every key's stretch of the 5 V trunk and its spurs to the LED and capacitor. Returns end(ks, sg), where a
-    key's trunk ends on its side sg. The thumb row's outer key's trunk stops at its LED's via on the outer side:
-    nothing joins it there."""
+    key's trunk ends on its side sg."""
     L = H.fp2local
     px, py = H.LED_PAD_X, H.LED_AT[1] - H.LED_PAD_Y               # the LEDs' 5 V pads: +px on F, -px on B
     capx, capy = H.CAP_AT[0], H.CAP_AT[1] - 1.475                 # the capacitors' 5 V pads: +capx on B, -capx on F
     cap = lambda ks: ks.i in s.caps
-    loose = min((ks for ks in s.keys if not ks.k.grid), key=lambda ks: ks.k.x)
-    xe = lambda ks, sg: px if (ks is loose and sg < 0) else CAP_VIA_X if cap(ks) else TRUNK_X
-    end = lambda ks, sg: L(ks.k, sg * xe(ks, sg), TRUNK_FY)
+    xe = lambda ks: CAP_VIA_X if cap(ks) else TRUNK_X
+    end = lambda ks, sg: L(ks.k, sg * xe(ks), TRUNK_FY)
     vias = set()
 
     def via(p):
@@ -203,3 +201,7 @@ def rail_links(f, s, slot, end):
     f.through(RAIL, "F", [under, j2], SPINE_IN_W)
     f.route(RAIL, "F", j2, end(rows[nrow - 1][-1], 1), TRUNK_W)
     f.route(RAIL, "F", j2, end(rows[nrow][-1], 1), SPINE_IN_W)
+    # the thumb row's outer end up to the bottom row, so the thumb row is fed from both ends: a mesh, as on Compose58
+    outer = rows[nrow][0]
+    above = min(rows[nrow - 1], key=lambda ks: (abs(ks.k.x - outer.k.x), ks.k.x))
+    f.route(RAIL, "F", end(outer, -1), end(above, 1), TRUNK_W)
