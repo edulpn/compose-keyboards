@@ -13,6 +13,8 @@ Optional: delete this file, or set COMPOSE_PREROUTE=0, and the autorouter routes
          bottom row and the thumb row. The thumb row's outer end joins the bottom row too: fed from both ends.
   D1..   on the hotswap RGB board, every key's D net: its socket pad on each face to its diode, laid as on Compose58
          (the way the router lays them on a board it finishes), which leaves it the columns, the rows and the LED data.
+  D21    the Space key's D net, on the other boards too (on a solder board its switch pin to its diode): its diode
+         stands at the edge of the key's cell, and with the thumb row beside it the router couldn't reach its anode.
 
 Everything is placed from the plan (key frames, the connector's slots, the diodes), and every stretch between two
 such points goes through Field.route, which steps round whatever the plan put in the way.
@@ -58,10 +60,17 @@ def _fp(k, p):
 def half_rev2(f, s):
     """f: the board's Field (compose.pcb.rev2_half.field), s: its plan."""
     slot = {v: np.array(k) for k, v in H.slot_of_pad_xy(s).items()}
-    if s.rgb:                                                     # each key's stretch of rail first (the D nets step
-        end = rail_keys(f, s)                                     #   round it), then the D nets, the rail's links and
-        if s.variant == "hotswap":                                #   the thumb row last: it steps round them all (the
-            dnets(f, s)                                           #   Space key's D net has no other way to its diode)
+    # each key's stretch of rail first (the D nets step round it), then the D nets, the rail's links and the thumb
+    # row last: it steps round them all. The Space key's D net is laid on every board: its diode stands at the
+    # edge of the key's cell, and with the thumb row beside it the router can't reach its anode
+    space = max((ks for ks in s.keys if not ks.k.grid), key=lambda ks: ks.k.x)
+    end = rail_keys(f, s) if s.rgb else None
+    if s.variant == "hotswap":
+        for ks in (s.keys if s.rgb else [space]):
+            dnet(f, ks)
+    else:
+        dnet_solder(f, space)
+    if s.rgb:
         rail_links(f, s, slot, end)
     thumb_row(f, s, slot)
 
@@ -94,33 +103,45 @@ def thumb_row(f, s, slot):
         at = foot
 
 
-def dnets(f, s):
-    """Every key's D net on a hotswap board: its socket pad on each face to its diode's anode, as on Compose58. The
+def dnet_solder(f, ks):
+    """A solder board key's D net: its switch pins (one for either face the switch is fitted on: the board is
+    reversible) to its diode's anode, on the back: the nearer pin to the anode, the other to that one."""
+    from shapely.geometry import Point
+    net = f"D{ks.i + 1}"
+    pins = sorted((sh.centroid.coords[0] for sh, fc, n, _ in f.pads
+                   if n == net and sh.centroid.distance(Point(ks.anode)) > 1.0), key=lambda p: Point(p).distance(Point(ks.anode)))
+    pins = list(dict.fromkeys(pins))                              # a through-hole pin is listed once per face
+    f.route(net, "B", pins[0], ks.anode, D_W)
+    for p in pins[1:]:
+        f.route(net, "B", p, pins[0], D_W)
+
+
+def dnet(f, ks):
+    """A key's D net on a hotswap board: its socket pad on each face to its diode's anode, as on Compose58. The
     pad beside the diode goes straight to the anode on its own face, and on over the top of the switch, still on
     that face, to a via above the other pad."""
     L = H.fp2local
     px, py = PR.HS_PAD1[0]                                        # the B pad; the F pad is at -px
-    for ks in s.keys:
-        k, net = ks.k, f"D{ks.i + 1}"
-        ax, ay = _fp(k, ks.anode)
-        upright = abs(ax) > 8.0                                   # the diode stands in the column gap on that side
-        sg = (1 if ax > 0 else -1) if upright else 1
-        near, far = ("B", "F") if sg > 0 else ("F", "B")          # the faces of the pads at +sg and -sg
-        pad = L(k, sg * px, py)
-        if upright:
-            f.route(net, near, pad, ks.anode, D_W)
-        else:                                                     # a diode lying in the row gap in front of the key
-            side = [pad, L(k, D_SIDE_X, -3.0), L(k, D_SIDE_X, 0.0)]
-            down = [L(k, D_DOWN_X, 3.2), L(k, D_DOWN_X, ay - 1.5), ks.anode]
-            if not f.can_track(net, near, side + down, D_W):
-                down = [L(k, D_OUT_X, 1.5), L(k, D_OUT_X, ay - 1.9), ks.anode]
-            f.through(net, near, side + down, D_W)
-        via = next((v for v in (L(k, -sg * px, TOP_FY), L(k, -sg * px, TOP_FY + 0.2)) if f.can_via(net, v)), None)
-        if via is None:
-            raise RuntimeError(f"pre-route: no room for the via of {net}")
-        f.via(net, via)
-        f.track(net, far, [via, L(k, -sg * px, py)], D_W)
-        f.through(net, near, [pad, L(k, sg * px, TOP_FY), L(k, -sg * (px - 1.0), TOP_FY), via], D_W)
+    k, net = ks.k, f"D{ks.i + 1}"
+    ax, ay = _fp(k, ks.anode)
+    upright = abs(ax) > 8.0                                   # the diode stands in the column gap on that side
+    sg = (1 if ax > 0 else -1) if upright else 1
+    near, far = ("B", "F") if sg > 0 else ("F", "B")          # the faces of the pads at +sg and -sg
+    pad = L(k, sg * px, py)
+    if upright:
+        f.route(net, near, pad, ks.anode, D_W)
+    else:                                                     # a diode lying in the row gap in front of the key
+        side = [pad, L(k, D_SIDE_X, -3.0), L(k, D_SIDE_X, 0.0)]
+        down = [L(k, D_DOWN_X, 3.2), L(k, D_DOWN_X, ay - 1.5), ks.anode]
+        if not f.can_track(net, near, side + down, D_W):
+            down = [L(k, D_OUT_X, 1.5), L(k, D_OUT_X, ay - 1.9), ks.anode]
+        f.through(net, near, side + down, D_W)
+    via = next((v for v in (L(k, -sg * px, TOP_FY), L(k, -sg * px, TOP_FY + 0.2)) if f.can_via(net, v)), None)
+    if via is None:
+        raise RuntimeError(f"pre-route: no room for the via of {net}")
+    f.via(net, via)
+    f.track(net, far, [via, L(k, -sg * px, py)], D_W)
+    f.through(net, near, [pad, L(k, sg * px, TOP_FY), L(k, -sg * (px - 1.0), TOP_FY), via], D_W)
 
 
 def rail_keys(f, s):
