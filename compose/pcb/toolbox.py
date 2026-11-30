@@ -662,6 +662,9 @@ def make(name, builder, passes=60, attempts=10):
     best = None
     for attempt in range(1, attempts + 1):
         err, unc = _make_once(name, builder(), passes, attempt)
+        if err is None:                                 # the router gave no board: nothing to check, keep, or print
+            print(f"  {name}: attempt {attempt} gave no routed board, rerouting")
+            continue
         if err == 0 and unc == 0:
             rep = os.path.join(PCB_OUT, name + "_drc.txt")
             if drc_counts(rep)[1]:
@@ -706,7 +709,7 @@ def _make_once(name, board, passes, attempt=1):
     r = route(board, name, passes, attempt)
     if r is None:
         print(f"  {name}: router gave no result")
-        return 1, 1
+        return None, None
     t, v = r
     path = os.path.join(PCB_OUT, name + ".kicad_pcb")
     if hasattr(board, "kb2_after_route"):           # e.g. copper pours + stitching vias (rev 2 RGB half boards)
