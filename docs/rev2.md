@@ -6,7 +6,7 @@ The platform's second generation: a gasket-mount case, a shared controller board
 
 Rev 1, the generation before it (a screwed sandwich mount, PicoBlade cables), was built as Compose58 and is no longer in this repository: its files are in the release [`compose58-rev1`](https://github.com/edulpn/compose-keyboards/releases/tag/compose58-rev1) and its source is at the tag [`compose58-rev1-final`](https://github.com/edulpn/compose-keyboards/tree/compose58-rev1-final).
 
-All of it is generated for the layout a command is given with `--layout`. So far that is one layout, Compose58. Where these pages quote a figure or show a picture of it they say so, and [Compose58's rev 2 page](../layouts/compose58/rev2.md) has that keyboard's sizes, parts and check results.
+All of it is generated for the layout a command is given with `--layout`. So far that is two layouts, Compose58 and Compose42. Where these pages quote a figure or show a picture of one they say which, and each keyboard's own rev 2 page has its sizes, parts and check results: [Compose58's](../layouts/compose58/rev2.md), [Compose42's](../layouts/compose42/rev2.md).
 
 | part | page | code |
 |---|---|---|
