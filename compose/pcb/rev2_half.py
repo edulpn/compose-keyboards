@@ -1036,6 +1036,9 @@ def preroute_report(out, which=None):
         if f is None:
             print(f"{name}: the layout pre-routes nothing (no layouts/{PR.LAYOUT}/preroute.py, or COMPOSE_PREROUTE=0)")
             continue
+        if not f.tracks and not f.vias:                          # nothing laid on this board: nothing to check
+            print(f"{name}: the layout pre-routes nothing on this board")
+            continue
         probs = f.problems()
         bad += len(probs)
         print(f"{name}: {', '.join(f.nets())} pre-routed, {len(f.segments())} track segments, {len(f.vias)} vias | "
